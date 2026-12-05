@@ -6,7 +6,7 @@ export const WORLD_W = 1000;
 export const WORLD_H = 720;
 export const LEG = 13;             // feet are this far below and beside the centre
 export const WIND_K = 0.45;       // wind strength to sideways push
-export const SAFE = { vy: 24, vx: 14, angle: 0.22 };
+export const SAFE = { vy: 24, vx: 14, angle: 0.26 };
 
 export interface Pad { x0: number; x1: number; y: number; mult: number }
 export interface Mission { name: string; seed: number; gravity: number; fuel: number; wind: number; pads: number[]; rough: number; startX: number; startVx: number }
@@ -94,7 +94,7 @@ export class Lander {
   step(dt: number, inp: Input) {
     if (this.done) return;
     this.time += dt;
-    const turn = 2.6;
+    const turn = 2.0;
     if (inp.left) this.angle -= turn * dt;
     if (inp.right) this.angle += turn * dt;
     this.angle = Math.max(-1.6, Math.min(1.6, this.angle));

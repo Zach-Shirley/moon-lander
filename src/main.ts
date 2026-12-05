@@ -20,6 +20,7 @@ let mi = 0;
 let lander = new Lander(MISSIONS[2]);
 let demo = true;
 let auto = false; // tests only: the autopilot flies the player's lander
+let endTimer = 0, lowWarned = false, fuelOutWarned = false;
 let W = 0, H = 0, dpr = 1, K = 1, zoom = 1, camX = WORLD_W / 2, camY = WORLD_H / 2, clock = 0, last = performance.now(), acc = 0, endT = 0, lowBeep = 0;
 const keys = new Set<string>();
 const touch = { left: false, right: false, thrust: false };
@@ -95,8 +96,9 @@ function draw() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   // arrows at the screen edge pointing to pads that are out of view
   if (state !== 'menu') for (const p of t.pads) {
-    const sx = W / 2 + ((p.x0 + p.x1) / 2 - camX) * S, sy = Math.max(90, Math.min(H - 140, H / 2 + (p.y - camY) * S));
-    if (sx > 0 && sx < W) continue;
+    const a0 = W / 2 + (p.x0 - camX) * S, a1 = W / 2 + (p.x1 - camX) * S;
+    if (a1 > 0 && a0 < W) continue;   // some of the pad is on screen
+    const sx = (a0 + a1) / 2, sy = Math.max(90, Math.min(H - 140, H / 2 + (p.y - camY) * S));
     const left = sx <= 0, ex = left ? 14 : W - 14;
     g.fillStyle = 'rgba(127,216,255,0.85)'; g.beginPath(); g.moveTo(ex, sy); g.lineTo(ex + (left ? 14 : -14), sy - 9); g.lineTo(ex + (left ? 14 : -14), sy + 9); g.fill();
     g.fillStyle = p.mult >= 4 ? '#ffd166' : '#fff'; g.font = '900 13px system-ui, sans-serif'; g.textAlign = left ? 'left' : 'right'; g.fillText(`×${p.mult}`, ex + (left ? 18 : -18), sy + 5);
@@ -149,7 +151,8 @@ function frame(now: number) {
     }
     if (!demo) {
       setThrust(state === 'play' && lander.thrusting);
-      if (state === 'play' && lander.fuel > 0 && lander.fuel < lander.maxFuel * 0.2) { lowBeep -= dt; if (lowBeep <= 0) { sfx('low'); lowBeep = 0.8; } }
+      if (state === 'play' && lander.fuel > 0 && lander.fuel < lander.maxFuel * 0.2) { lowBeep -= dt; if (lowBeep <= 0) { sfx('low'); lowBeep = 0.8; } if (!lowWarned) { lowWarned = true; banner('Low fuel!'); } }
+      if (state === 'play' && lander.fuel <= 0 && !fuelOutWarned) { fuelOutWarned = true; banner('Out of fuel!'); }
     }
     if (state === 'end') endT += dt;
     if (demo && lander.done) { endT += dt; if (endT > 2) { lander = new Lander(MISSIONS[Math.floor(Math.random() * MISSIONS.length)]); endT = 0; } }
@@ -169,16 +172,22 @@ function landedOrCrashed() {
   setThrust(false);
   if (d.kind === 'crashed') sfx('crash'); else sfx('land');
   state = 'end'; endT = 0;
-  setTimeout(showEnd, d.kind === 'landed' ? 900 : 1400);
+  if (d.kind === 'landed') {   // save right away, so a quick R can't lose the result
+    const st = store.stars, sc = store.scores;
+    prevBest = { stars: st[mi] || 0, score: sc[mi] || 0 };
+    if (d.stars > prevBest.stars) { st[mi] = d.stars; store.stars = st; }
+    if (d.score > prevBest.score) { sc[mi] = d.score; store.scores = sc; }
+  }
+  endTimer = window.setTimeout(showEnd, d.kind === 'landed' ? 900 : 1400);
 }
+let prevBest = { stars: 0, score: 0 };
 function showEnd() {
-  const d = lander.done!;
+  endTimer = 0;
+  const d = lander.done;
+  if (!d || state !== 'end') return;
   $('touch-l').hidden = $('touch-r').hidden = true;
   if (d.kind === 'landed') {
-    const st = store.stars, sc = store.scores;
-    const prevStars = st[mi] || 0, prevScore = sc[mi] || 0;
-    if (d.stars > prevStars) { st[mi] = d.stars; store.stars = st; }
-    if (d.score > prevScore) { sc[mi] = d.score; store.scores = sc; }
+    const prevScore = prevBest.score;
     $('end-title').textContent = mi === MISSIONS.length - 1 ? 'All missions done!' : 'Landed!';
     $('end-stars').innerHTML = '★'.repeat(d.stars) + `<i style="color:rgba(255,255,255,.25);font-style:normal">${'★'.repeat(3 - d.stars)}</i>`;
     $('end-score').textContent = d.score.toLocaleString();
@@ -193,7 +202,8 @@ function showEnd() {
     $('end-stars').textContent = '';
     $('end-score').textContent = '💥';
     const tip: Record<string, string> = { 'Missed the pad': 'Steer over a flat pad before you touch down.', 'Crashed into the ground': 'Keep clear of the hills and land feet first.', 'Not upright enough': 'Turn the lander straight up just before touchdown.', 'Came down too fast': `Fire the engine to slow down: Down must be ${SAFE.vy} or less (green).`, 'Sliding sideways too fast': `Stop drifting first: Side must be ${SAFE.vx} or less (green).` };
-    $('end-text').textContent = `${d.reason}. ${tip[d.reason] || ''}`;
+    const empty = lander.fuel <= 0;
+    $('end-text').textContent = empty ? `Out of fuel! ${d.reason}. Fire the engine in short bursts to make the fuel last.` : `${d.reason}. ${tip[d.reason] || ''}`;
     $('end-primary').textContent = 'Try again';
   }
   $('hud').hidden = true;
@@ -214,6 +224,7 @@ function banner(text: string) { const b = $('banner'); b.textContent = text; b.c
 
 // ---------- states ----------
 function start(i: number) {
+  clearTimeout(endTimer); endTimer = 0; lowWarned = fuelOutWarned = false;
   mi = i; demo = false; lander = new Lander(MISSIONS[i]); parts.length = 0; acc = 0; zoom = 1;
   state = 'play'; hideAll(); $('hud').hidden = false;
   $('touch-l').hidden = $('touch-r').hidden = !coarse;

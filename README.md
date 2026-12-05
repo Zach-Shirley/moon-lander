@@ -1,6 +1,6 @@
 # Moon Lander
 
-**Status: Finished (v1.0, December 2026).** Playable on desktop and phones, installable, plays offline.
+**Status: Finished (v1.1, December 2026).** Playable on desktop and phones, installable, plays offline.
 
 A lunar landing game. Turn your little lander, fire the engine against gravity and touch down gently on a flat landing pad. Smaller pads score more. There are 12 missions with their own ground, fuel, gravity and wind, and a built-in autopilot proves every one can be landed.
 
@@ -60,7 +60,12 @@ All music and sound effects are synthesised in code with Web Audio (`src/audio.t
   - the touch ENGINE button thrusts;
   - the service worker registers;
   - no console errors.
-- Not tested: real phones and how the music sounds on phone speakers.
+- A separate AI play-test of the live game landed with real keys and touch, reached every crash reason, and checked unlocking, saving and pause. Fixed in v1.1:
+  - pressing R within about 1 s of touchdown lost the landing's stars and score (they are now saved at touchdown);
+  - running out of fuel gave a "came down too fast" tip (it now says "Out of fuel!", with Low fuel and Out of fuel banners in flight);
+  - turning was twitchy (now slower, and "upright" allows 15° instead of 12.6°; the autopilot still lands all 12 missions);
+  - an edge arrow covered a pad label on phones, and the how-to said pads start at ×2.
+- Not tested: real phones, how the music sounds on phone speakers, and human play of the windy late missions.
 
 ## Known limitations
 
