@@ -9,7 +9,7 @@ export const WIND_K = 0.45;       // wind strength to sideways push
 export const SAFE = { vy: 24, vx: 14, angle: 0.26 };
 
 export interface Pad { x0: number; x1: number; y: number; mult: number }
-export interface Mission { name: string; seed: number; gravity: number; fuel: number; wind: number; pads: number[]; rough: number; startX: number; startVx: number }
+export interface Mission { name: string; seed: number; gravity: number; fuel: number; wind: number; pads: number[]; rough: number; startX: number; startVx: number; gust?: number }
 
 // pads: multipliers of the pads to place (narrower for bigger numbers)
 export const MISSIONS: Mission[] = [
@@ -25,6 +25,15 @@ export const MISSIONS: Mission[] = [
   { name: 'Low fuel', seed: 101, gravity: 18, fuel: 95, wind: 0, pads: [1, 2, 4], rough: 1.1, startX: 520, startVx: 0 },
   { name: 'Gusty peaks', seed: 113, gravity: 22, fuel: 130, wind: 8, pads: [2, 5], rough: 1.5, startX: 880, startVx: -25 },
   { name: 'Pinpoint', seed: 127, gravity: 22, fuel: 120, wind: -6, pads: [5], rough: 1.6, startX: 160, startVx: 35 },
+  // the second set: gusts (wind that rises and falls), heavier moons and thinner fuel
+  { name: 'Gusts', seed: 131, gravity: 20, fuel: 135, wind: 0, gust: 6, pads: [2, 4], rough: 1.2, startX: 500, startVx: 0 },
+  { name: 'Canyon', seed: 139, gravity: 20, fuel: 130, wind: 0, pads: [3], rough: 2, startX: 150, startVx: 30 },
+  { name: 'Heavy weather', seed: 163, gravity: 28, fuel: 150, wind: 7, pads: [2, 4], rough: 1.3, startX: 760, startVx: -20 },
+  { name: 'Needle', seed: 181, gravity: 22, fuel: 140, wind: -3, gust: 4, pads: [5], rough: 1.8, startX: 850, startVx: -30 },
+  { name: 'Dust devils', seed: 151, gravity: 22, fuel: 130, wind: -4, gust: 8, pads: [3, 5], rough: 1.4, startX: 200, startVx: 20 },
+  { name: 'Gale', seed: 149, gravity: 20, fuel: 135, wind: 8, pads: [2, 4], rough: 1.2, startX: 820, startVx: 0 },
+  { name: 'Running on fumes', seed: 173, gravity: 20, fuel: 100, wind: 0, pads: [1, 3], rough: 1.3, startX: 120, startVx: 35 },
+  { name: 'Last light', seed: 191, gravity: 26, fuel: 120, wind: 8, gust: 6, pads: [4, 5], rough: 1.8, startX: 140, startVx: 25 },
 ];
 const PAD_W: Record<number, number> = { 1: 120, 2: 95, 3: 78, 4: 64, 5: 54 };
 
@@ -90,6 +99,8 @@ export class Lander {
     this.x = mission.startX; this.vx = mission.startVx;
     this.fuel = this.maxFuel = mission.fuel;
   }
+  /** wind right now: steady wind plus any gusts */
+  get windNow() { const m = this.mission; return m.wind + (m.gust ?? 0) * Math.sin(this.time * 0.55 + m.seed); }
   get altitude() { return groundY(this.terrain, this.x) - (this.y + LEG); }
   step(dt: number, inp: Input) {
     if (this.done) return;
@@ -99,7 +110,7 @@ export class Lander {
     if (inp.right) this.angle += turn * dt;
     this.angle = Math.max(-1.6, Math.min(1.6, this.angle));
     this.thrusting = inp.thrust && this.fuel > 0;
-    let ax = this.mission.wind * WIND_K, ay = this.mission.gravity;
+    let ax = this.windNow * WIND_K, ay = this.mission.gravity;
     if (this.thrusting) {
       const T = this.mission.gravity * 2.3 + 10;
       ax += Math.sin(this.angle) * T; ay -= Math.cos(this.angle) * T;
@@ -162,7 +173,7 @@ export function autopilot(l: Lander, prefer = 'best'): Input {
   const errVy = l.vy - wantVy;   // positive: falling too fast
   // desired tilt: lean toward the needed sideways push; upright when close to touchdown
   // lean a little into the wind so it doesn't push us off (thrust averages about gravity when hovering)
-  const T = l.mission.gravity * 2.3 + 10, windLean = -Math.asin(Math.max(-0.5, Math.min(0.5, (l.mission.wind * WIND_K) / T * (T / l.mission.gravity) * 0.9)));
+  const T = l.mission.gravity * 2.3 + 10, windLean = -Math.asin(Math.max(-0.5, Math.min(0.5, (l.windNow * WIND_K) / T * (T / l.mission.gravity) * 0.9)));
   let wantA = Math.max(-0.6, Math.min(0.6, errVx * 0.03 + windLean * 0.5));
   if (over && height < 30) wantA = Math.max(-0.15, Math.min(0.15, errVx * 0.02 + windLean * 0.7));
   if (!over && height < 25 && clear < 25) wantA = 0;

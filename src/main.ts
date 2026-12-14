@@ -80,8 +80,8 @@ function draw() {
     g.fillText(`×${p.mult}`, (p.x0 + p.x1) / 2, p.y + 22);
   }
   // wind flag
-  if (lander.mission.wind) {
-    const fx = 40, fy = 120, w = lander.mission.wind;
+  if (lander.mission.wind || lander.mission.gust) {
+    const fx = 40, fy = 120, w = lander.windNow;
     g.strokeStyle = '#ccd'; g.lineWidth = 2; g.beginPath(); g.moveTo(fx, fy); g.lineTo(fx, fy - 40); g.stroke();
     g.fillStyle = '#ff7a7a'; g.beginPath(); g.moveTo(fx, fy - 40);
     for (let i = 0; i <= 6; i++) g.lineTo(fx + Math.sign(w) * i * (Math.abs(w) * 2.2) / 6, fy - 40 + Math.sin(clock * 6 + i) * 2);
@@ -188,7 +188,8 @@ function showEnd() {
   $('touch-l').hidden = $('touch-r').hidden = true;
   if (d.kind === 'landed') {
     const prevScore = prevBest.score;
-    $('end-title').textContent = mi === MISSIONS.length - 1 ? 'All missions done!' : 'Landed!';
+    const allDone = MISSIONS.every((_, i) => store.stars[i]);
+    $('end-title').textContent = allDone && mi === MISSIONS.length - 1 ? 'All missions done!' : 'Landed!';
     $('end-stars').innerHTML = '★'.repeat(d.stars) + `<i style="color:rgba(255,255,255,.25);font-style:normal">${'★'.repeat(3 - d.stars)}</i>`;
     $('end-score').textContent = d.score.toLocaleString();
     const tips = [];
@@ -196,6 +197,7 @@ function showEnd() {
     if (lander.fuel / lander.maxFuel <= 0.3) tips.push('save more fuel');
     $('end-text').textContent = `Pad ×${d.pad.mult}, ${Math.round(lander.fuel)} fuel left.` + (tips.length ? ` For more stars: ${tips.join(' and ')}.` : ' A perfect landing!') + (prevScore && d.score > prevScore ? ' New best!' : '');
     $('end-primary').textContent = mi < MISSIONS.length - 1 ? 'Next mission' : 'Missions';
+    $('end-missions').hidden = mi === MISSIONS.length - 1;
     for (let i = 0; i < d.stars; i++) setTimeout(() => sfx('star', i), 300 + i * 200);
   } else {
     $('end-title').textContent = 'Crashed!';
@@ -204,7 +206,7 @@ function showEnd() {
     const tip: Record<string, string> = { 'Missed the pad': 'Steer over a flat pad before you touch down.', 'Crashed into the ground': 'Keep clear of the hills and land feet first.', 'Not upright enough': 'Turn the lander straight up just before touchdown.', 'Came down too fast': `Fire the engine to slow down: Down must be ${SAFE.vy} or less (green).`, 'Sliding sideways too fast': `Stop drifting first: Side must be ${SAFE.vx} or less (green).` };
     const empty = lander.fuel <= 0;
     $('end-text').textContent = empty ? `Out of fuel! ${d.reason}. Fire the engine in short bursts to make the fuel last.` : `${d.reason}. ${tip[d.reason] || ''}`;
-    $('end-primary').textContent = 'Try again';
+    $('end-primary').textContent = 'Try again'; $('end-missions').hidden = false;
   }
   $('hud').hidden = true;
   show('end');
@@ -251,7 +253,7 @@ function openMissions() {
   const st = store.stars, sc = store.scores, open = unlocked();
   $('mission-grid').innerHTML = MISSIONS.map((m, i) => {
     const ok = i <= open, s = st[i] || 0;
-    return `<button class="level" type="button" data-i="${i}" ${ok ? '' : 'disabled'}><b>${i + 1}</b><span>${m.name}</span>${ok ? `<span class="st">${'★'.repeat(s)}<i>${'★'.repeat(3 - s)}</i></span><em>${sc[i] ? `best ${sc[i]}` : m.wind ? 'wind!' : `gravity ${m.gravity}`}</em>` : '<span class="lock">🔒</span>'}</button>`;
+    return `<button class="level" type="button" data-i="${i}" ${ok ? '' : 'disabled'}><b>${i + 1}</b><span>${m.name}</span>${ok ? `<span class="st">${'★'.repeat(s)}<i>${'★'.repeat(3 - s)}</i></span><em>${sc[i] ? `best ${sc[i]}` : m.gust ? 'gusts!' : m.wind ? 'wind!' : `gravity ${m.gravity}`}</em>` : '<span class="lock">🔒</span>'}</button>`;
   }).join('');
   $('mission-grid').querySelectorAll<HTMLButtonElement>('.level').forEach(b => b.addEventListener('click', () => { unlock(); sfx('click'); start(Number(b.dataset.i)); }));
   show('missions');

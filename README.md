@@ -2,7 +2,7 @@
 
 **Status: Finished (v1.1, December 2026).** Playable on desktop and phones, installable, plays offline.
 
-A lunar landing game. Turn your little lander, fire the engine against gravity and touch down gently on a flat landing pad. Smaller pads score more. There are 12 missions with their own ground, fuel, gravity and wind, and a built-in autopilot proves every one can be landed.
+A lunar landing game. Turn your little lander, fire the engine against gravity and touch down gently on a flat landing pad. Smaller pads score more. There are 20 missions with their own ground, fuel, gravity and wind, and a built-in autopilot proves every one can be landed.
 
 **Play:** https://zach-shirley.github.io/moon-lander/
 
@@ -15,7 +15,7 @@ A lunar landing game. Turn your little lander, fire the engine against gravity a
 - Land on a flat pad with both feet, slowly, upright and not sliding. The Down and Side boxes turn green when your speed is safe.
 - Pads are marked ×1 to ×5. Smaller pads are worth more. The engine uses fuel, so don't waste it.
 - Stars: ★ for landing, ★ for a soft touchdown, ★ for keeping 30% of your fuel.
-- Landing a mission opens the next one. Later missions have heavier gravity, higher peaks and wind. Esc or P pauses; R retries.
+- Landing a mission opens the next one. Later missions have heavier gravity, higher peaks and wind; from mission 13, gusts make the wind rise and fall. Esc or P pauses; R retries.
 
 ## Run it locally
 
@@ -49,7 +49,7 @@ All music and sound effects are synthesised in code with Web Audio (`src/audio.t
   - falling with no engine crashes;
   - the engine burns fuel, and an empty tank gives no thrust;
   - touching a pad too fast crashes, while slow and upright lands;
-  - the autopilot lands every one of the 12 missions.
+  - the autopilot lands every one of the 20 missions.
 - Headless Chromium (Playwright):
   - how-to, menu (with the autopilot demo), flying, missions and end screens at 1280×720, 390×844 and 844×390;
   - real keys turn and thrust;
