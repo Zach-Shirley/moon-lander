@@ -102,3 +102,7 @@ html, body { margin: 0; height: 100%; background: #0b0f24; overflow: hidden; tou
 .level .st { letter-spacing: 2px; color: #ffd166; font-size: 13px; }
 @media (max-width: 460px) { .pill .lbl.opt { display: none; } .pill { padding: 6px 10px; } .pill b { font-size: 15px; } .hud { gap: 5px; } .fuel { width: 56px; } }
 @media (max-height: 520px) { .tb { width: 66px; height: 66px; } .tb.thrust { width: 84px; height: 84px; } }
+/* How to play: the text scrolls inside the panel so the button below it is always on screen */
+#how .panel { overflow: hidden; }
+#how .panel > * { flex-shrink: 0; }
+#how .panel > .how { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding-right: 4px; }
