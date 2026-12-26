@@ -1,16 +1,17 @@
 import './style.css';
 import { LEG, Lander, MISSIONS, SAFE, WORLD_H, WORLD_W, autopilot, groundY, type Input } from './engine';
 import { getPrefs, setMusic, setPlaying, setSfx, setThrust, sfx, unlock } from './audio';
+import { saved } from './storage';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const cv = $<HTMLCanvasElement>('scene');
 const g = cv.getContext('2d')!;
 const KEY = 'moon-lander';
 const store = {
-  get stars(): number[] { try { const v = JSON.parse(localStorage.getItem(`${KEY}.stars`) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } },
-  set stars(v: number[]) { localStorage.setItem(`${KEY}.stars`, JSON.stringify(v)); },
-  get scores(): number[] { try { const v = JSON.parse(localStorage.getItem(`${KEY}.scores`) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } },
-  set scores(v: number[]) { localStorage.setItem(`${KEY}.scores`, JSON.stringify(v)); },
+  get stars(): number[] { try { const v = JSON.parse(saved.getItem(`${KEY}.stars`) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } },
+  set stars(v: number[]) { saved.setItem(`${KEY}.stars`, JSON.stringify(v)); },
+  get scores(): number[] { try { const v = JSON.parse(saved.getItem(`${KEY}.scores`) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } },
+  set scores(v: number[]) { saved.setItem(`${KEY}.scores`, JSON.stringify(v)); },
 };
 const unlocked = () => { const s = store.stars; let i = 0; while (s[i]) i++; return Math.min(MISSIONS.length - 1, i); };
 
@@ -232,7 +233,7 @@ function start(i: number) {
   $('touch-l').hidden = $('touch-r').hidden = !coarse;
   setPlaying(true); sfx('start'); hud();
   banner(`${i + 1}. ${MISSIONS[i].name}`);
-  localStorage.setItem(`${KEY}.last`, String(i));
+  saved.setItem(`${KEY}.last`, String(i));
 }
 function pause() { if (state !== 'play') return; state = 'paused'; setPlaying(false); setThrust(false); show('paused'); (document.activeElement as HTMLElement | null)?.blur(); }
 function resume() { if (state !== 'paused') return; state = 'play'; hideAll(); setPlaying(true); last = performance.now(); acc = 0; }
@@ -264,7 +265,7 @@ click('play', () => start(store.stars.filter(Boolean).length === MISSIONS.length
 click('missions-btn', openMissions);
 click('missions-back', openMenu);
 click('how-btn', () => show('how'));
-click('how-close', () => { localStorage.setItem(`${KEY}.seenHow`, '1'); openMenu(); });
+click('how-close', () => { saved.setItem(`${KEY}.seenHow`, '1'); openMenu(); });
 click('pause', pause);
 click('resume', resume);
 click('retry', () => start(mi));
@@ -297,5 +298,5 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
 (window as unknown as Record<string, unknown>).__lander = { get state() { return state; }, get lander() { return lander; }, start, autopilot(on: boolean) { auto = on; } };
 
-if (!localStorage.getItem(`${KEY}.seenHow`)) { openMenu(); show('how'); } else openMenu();
+if (!saved.getItem(`${KEY}.seenHow`)) { openMenu(); show('how'); } else openMenu();
 requestAnimationFrame(frame);
