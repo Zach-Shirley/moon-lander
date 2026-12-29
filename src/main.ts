@@ -1,5 +1,5 @@
 import './style.css';
-import { LEG, Lander, MISSIONS, SAFE, WORLD_H, WORLD_W, autopilot, groundY, type Input } from './engine';
+import { LEG, Lander, MISSIONS, SAFE, WORLD_H, WORLD_W, advise, autopilot, brakeUse, driftPath, groundY, type Input } from './engine';
 import { getPrefs, setMusic, setPlaying, setSfx, setThrust, sfx, unlock } from './audio';
 import { saved } from './storage';
 
@@ -92,6 +92,7 @@ function draw() {
   // particles
   for (const p of parts) { g.globalAlpha = Math.max(0, 1 - p.t / p.life); g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y, p.s, 0, 7); g.fill(); }
   g.globalAlpha = 1;
+  if (state === 'play' || state === 'paused') drawAid();
   // lander
   if (!(lander.done?.kind === 'crashed')) drawLander();
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -106,6 +107,22 @@ function draw() {
   }
   // off-screen marker when the lander is above the view
   if (lander.y < camY - H / S / 2) { const x = W / 2 + (lander.x - camX) * S; g.fillStyle = '#7fd8ff'; g.beginPath(); g.moveTo(x, 66); g.lineTo(x - 8, 80); g.lineTo(x + 8, 80); g.fill(); }
+}
+/** A dotted line to where you would come down, and your speed next to the lander, so you never look away from it. */
+function drawAid() {
+  const l = lander, path = driftPath(l), risk = brakeUse(l), hot = risk > 0.55, col = hot ? '#ff8a7a' : path.pad ? '#7dffb0' : '#ffd166';
+  g.fillStyle = col;
+  let gone = 0, px = l.x, py = l.y;
+  for (const p of path.pts) { gone += Math.hypot(p.x - px, p.y - py); px = p.x; py = p.y; if (gone < 16 / zoom || Math.hypot(p.x - l.x, p.y - l.y) < 24) continue; gone = 0; g.globalAlpha = 0.75; g.beginPath(); g.arc(p.x, p.y, 2.2 / Math.sqrt(zoom), 0, 7); g.fill(); }
+  g.globalAlpha = 1;
+  if (path.pts.length) { const e = path.pts[path.pts.length - 1]; g.strokeStyle = col; g.lineWidth = 2.5 / zoom; g.beginPath(); g.ellipse(e.x, groundY(l.terrain, e.x), 15, 5, 0, 0, 7); g.stroke(); }
+  // speed: green is safe to touch down
+  const low = l.altitude < 130, side = Math.abs(l.vx) > SAFE.vx, tilt = Math.abs(l.angle) > SAFE.angle;
+  const word = hot ? 'Fire!' : low && tilt ? 'Tilted' : low && side ? 'Sliding' : '';
+  const k = 1 / (K * zoom), bad = l.vy > SAFE.vy, right = l.x < camX + W / (K * zoom) / 2 - 110 * k, x = l.x + (right ? 30 : -30);
+  g.textAlign = right ? 'left' : 'right'; g.font = `900 ${19 * k}px system-ui, sans-serif`; g.fillStyle = bad ? '#ff8a7a' : '#7dffb0';
+  g.fillText(`${l.vy > 0 ? '↓' : '↑'} ${Math.abs(Math.round(l.vy))}`, x, l.y + 2 * k);
+  if (word) { g.font = `800 ${15 * k}px system-ui, sans-serif`; g.fillStyle = '#ffd166'; g.fillText(word, x, l.y + 20 * k); }
 }
 function drawLander() {
   const l = lander;
@@ -162,6 +179,7 @@ function frame(now: number) {
   for (let i = parts.length - 1; i >= 0; i--) if (parts[i].t > parts[i].life) parts.splice(i, 1);
   draw();
   if (state === 'play') hud();
+  coach();
   requestAnimationFrame(frame);
 }
 function landedOrCrashed() {
@@ -223,6 +241,23 @@ function hud() {
   $('p-vy').classList.toggle('ok', lander.vy <= SAFE.vy); $('p-vy').classList.toggle('bad', lander.vy > SAFE.vy);
   $('p-vx').classList.toggle('ok', vx <= SAFE.vx); $('p-vx').classList.toggle('bad', vx > SAFE.vx);
 }
+// ---------- the first mission teaches itself ----------
+let said = '', saidT = 0;
+function coach() {
+  const el = $('coach'), on = state === 'play' && mi === 0 && !store.stars[0];
+  el.hidden = !on;
+  if (!on) { said = ''; return; }
+  const a = advise(lander), hand = coarse, fire = hand ? 'ENGINE' : '↑';
+  const text = lander.fuel >= lander.maxFuel - 0.5 ? `Hold ${fire} to slow your fall`
+    : a === 'burn' ? `Too fast! Hold ${fire}`
+    : a === 'upright' ? 'Turn the lander upright'
+    : a === 'left' ? `Lean left ${hand ? '⟲' : '←'} a little, then fire`
+    : a === 'right' ? `Lean right ${hand ? '⟳' : '→'} a little, then fire`
+    : a === 'gentle' ? 'Gently now. Keep the number green'
+    : 'Good. Short bursts, all the way down';
+  if (text === said || (clock - saidT < 0.9 && a !== 'burn')) return; // long enough to read
+  said = text; saidT = clock; el.textContent = text;
+}
 function banner(text: string) { const b = $('banner'); b.textContent = text; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
 
 // ---------- states ----------
@@ -265,7 +300,7 @@ click('play', () => start(store.stars.filter(Boolean).length === MISSIONS.length
 click('missions-btn', openMissions);
 click('missions-back', openMenu);
 click('how-btn', () => show('how'));
-click('how-close', () => { saved.setItem(`${KEY}.seenHow`, '1'); openMenu(); });
+click('how-close', openMenu);
 click('pause', pause);
 click('resume', resume);
 click('retry', () => start(mi));
@@ -298,5 +333,5 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
 (window as unknown as Record<string, unknown>).__lander = { get state() { return state; }, get lander() { return lander; }, start, autopilot(on: boolean) { auto = on; } };
 
-if (!saved.getItem(`${KEY}.seenHow`)) { openMenu(); show('how'); } else openMenu();
+openMenu();
 requestAnimationFrame(frame);

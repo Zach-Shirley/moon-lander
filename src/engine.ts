@@ -152,6 +152,39 @@ export class Lander {
   private crash(reason: string) { this.done = { kind: 'crashed', reason }; this.vx = 0; this.vy = 0; }
 }
 
+/** Where the lander comes down if the engine stays off: points along the way, and whether that is on a pad. */
+export function driftPath(l: Lander) {
+  const pts: { x: number; y: number }[] = [], dt = 0.05, ax = l.windNow * WIND_K;
+  let { x, y, vx, vy } = l;
+  for (let i = 0; i < 300; i++) {
+    vx += ax * dt; vy += l.mission.gravity * dt; x += vx * dt; y += vy * dt;
+    if (x < 12 || x > WORLD_W - 12) break;
+    const gy = groundY(l.terrain, x) - LEG;
+    pts.push({ x, y: Math.min(y, gy) });
+    if (y >= gy) break;
+  }
+  const end = pts[pts.length - 1] ?? { x: l.x, y: l.y };
+  return { pts, x: end.x, pad: l.terrain.pads.find(p => end.x >= p.x0 + LEG && end.x <= p.x1 - LEG) ?? null };
+}
+/** How much of the height left it would take to brake to a safe speed. Near 1 means fire now; above 1 is too late. */
+export function brakeUse(l: Lander) {
+  if (l.vy <= SAFE.vy) return 0;
+  const push = l.mission.gravity * 1.3 + 10; // engine minus gravity, flying upright
+  return (l.vy * l.vy - SAFE.vy * SAFE.vy) / (2 * push) / Math.max(1, l.altitude);
+}
+export type Advice = 'burn' | 'upright' | 'left' | 'right' | 'gentle' | 'bursts';
+/** The one thing a learner should do next. */
+export function advise(l: Lander): Advice {
+  if (l.altitude < 60 && Math.abs(l.angle) > SAFE.angle * 0.7) return 'upright';
+  if (brakeUse(l) > 0.55 || l.vy > 60) return 'burn';
+  const pad = l.terrain.pads.reduce((a, b) => (Math.abs((b.x0 + b.x1) / 2 - l.x) < Math.abs((a.x0 + a.x1) / 2 - l.x) ? b : a));
+  const cx = (pad.x0 + pad.x1) / 2, half = (pad.x1 - pad.x0) / 2 - LEG;
+  // where it will be in a couple of seconds, not where it is
+  const off = l.x + l.vx * 2 - cx;
+  if (Math.abs(off) > half * 0.8) return off > 0 ? 'left' : 'right';
+  return l.altitude < 60 ? 'gentle' : 'bursts';
+}
+
 /** An autopilot: picks the best pad it can reach and flies a careful descent onto it. */
 export function autopilot(l: Lander, prefer = 'best'): Input {
   const pads = l.terrain.pads;

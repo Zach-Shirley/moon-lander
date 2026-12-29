@@ -13,6 +13,7 @@ A lunar landing game. Turn your little lander, fire the engine against gravity a
 - **← →** (or A and D) turn the lander. **↑**, **W** or **Space** fires the engine, which pushes the way the lander's top points.
 - On a phone, use the **⟲ ⟳** buttons to turn and hold **ENGINE** to fire.
 - Land on a flat pad with both feet, slowly, upright and not sliding. The Down and Side boxes turn green when your speed is safe.
+- A dotted line shows where you would come down with the engine off: green over a pad, red when it is time to brake. Your speed is written beside the lander. The first mission tells you what to do as you fly.
 - Pads are marked ×1 to ×5. Smaller pads are worth more. The engine uses fuel, so don't waste it.
 - Stars: ★ for landing, ★ for a soft touchdown, ★ for keeping 30% of your fuel.
 - Landing a mission opens the next one. Later missions have heavier gravity, higher peaks and wind; from mission 13, gusts make the wind rise and fall. Esc or P pauses; R retries.
@@ -44,11 +45,13 @@ All music and sound effects are synthesised in code with Web Audio (`src/audio.t
 
 ## Verification
 
-- `npm test` (5 tests):
+- `npm test` (10 tests):
   - every mission has flat pads above the ground and inside the world;
   - falling with no engine crashes;
   - the engine burns fuel, and an empty tank gives no thrust;
   - touching a pad too fast crashes, while slow and upright lands;
+  - the dotted line ends where an unpowered lander really comes down, and the brake warning leaves time to stop;
+  - a simulated beginner who only follows the first mission's advice, a third of a second late, lands at least 36 times in 40;
   - the autopilot lands every one of the 20 missions.
 - Headless Chromium (Playwright):
   - how-to, menu (with the autopilot demo), flying, missions and end screens at 1280×720, 390×844 and 844×390;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { Lander, MISSIONS, SAFE, autopilot, groundY, makeTerrain } from '../src/engine';
+import { Lander, MISSIONS, SAFE, advise, autopilot, brakeUse, driftPath, groundY, makeTerrain, type Advice } from '../src/engine';
 
 const DT = 1 / 120;
 const none = { left: false, right: false, thrust: false };
@@ -40,6 +40,34 @@ describe('Moon Lander', () => {
     fly(slow, () => none); expect(slow.done?.kind).toBe('landed');
     const tilted = new Lander(m); tilted.x = cx; tilted.vx = 0; tilted.y = pad.y - 18; tilted.vy = 5; tilted.angle = 0.5;
     fly(tilted, () => none); expect(tilted.done?.kind).toBe('crashed');
+  });
+  it('the dotted path ends where an unpowered lander comes down', () => {
+    for (const m of MISSIONS.filter(x => !x.gust)) {
+      const l = new Lander(m), p = driftPath(l);
+      if (p.x < 40 || p.x > 960) continue; // it would meet the side wall
+      fly(l, () => none);
+      expect(Math.abs(l.x - p.x), m.name).toBeLessThan(12);
+    }
+  });
+  it('the brake warning comes while there is still time to stop', () => {
+    const l = new Lander(MISSIONS[0]); l.x = (l.terrain.pads[0].x0 + l.terrain.pads[0].x1) / 2; l.vx = 0;
+    while (brakeUse(l) < 0.55) l.step(DT, none);
+    fly(l, x => ({ ...none, thrust: x.vy > 12 }));
+    expect(l.done?.kind).toBe('landed');
+  });
+  it('a beginner who only follows the advice, a third of a second late, lands the first mission', () => {
+    let landed = 0;
+    for (let k = 0; k < 40; k++) {
+      const l = new Lander(MISSIONS[0]); l.x = 200 + k * 15; let a: Advice = 'bursts', due = 0.33, thrust = false;
+      fly(l, x => {
+        if (x.time >= due) { due += 0.33; a = advise(x); thrust = a === 'burn' || x.vy > (x.altitude < 60 ? 12 : 30) || ((a === 'left' || a === 'right') && x.vy > -5); }
+        const d = x.angle - (a === 'left' ? -0.3 : a === 'right' ? 0.3 : 0);
+        return { left: d > 0.06, right: d < -0.06, thrust: thrust && (a === 'burn' || Math.abs(d) < 0.3) };
+      });
+      if (l.done?.kind === 'landed') landed++;
+    }
+    console.log(`following the advice: ${landed}/40`);
+    expect(landed).toBeGreaterThanOrEqual(36);
   });
   it('the autopilot lands on every mission', () => {
     for (const m of MISSIONS) {
