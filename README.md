@@ -45,7 +45,7 @@ All music and sound effects are synthesised in code with Web Audio (`src/audio.t
 
 ## Verification
 
-- `npm test` (10 tests):
+- `npm test` (11 tests):
   - every mission has flat pads above the ground and inside the world;
   - falling with no engine crashes;
   - the engine burns fuel, and an empty tank gives no thrust;

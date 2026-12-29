@@ -155,16 +155,16 @@ export class Lander {
 /** Where the lander comes down if the engine stays off: points along the way, and whether that is on a pad. */
 export function driftPath(l: Lander) {
   const pts: { x: number; y: number }[] = [], dt = 0.05, ax = l.windNow * WIND_K;
-  let { x, y, vx, vy } = l;
+  let { x, y, vx, vy } = l, down = false;
   for (let i = 0; i < 300; i++) {
     vx += ax * dt; vy += l.mission.gravity * dt; x += vx * dt; y += vy * dt;
     if (x < 12 || x > WORLD_W - 12) break;
     const gy = groundY(l.terrain, x) - LEG;
     pts.push({ x, y: Math.min(y, gy) });
-    if (y >= gy) break;
+    if (y >= gy) { down = true; break; }
   }
   const end = pts[pts.length - 1] ?? { x: l.x, y: l.y };
-  return { pts, x: end.x, pad: l.terrain.pads.find(p => end.x >= p.x0 + LEG && end.x <= p.x1 - LEG) ?? null };
+  return { pts, x: end.x, down, pad: l.terrain.pads.find(p => end.x >= p.x0 + LEG && end.x <= p.x1 - LEG) ?? null };
 }
 /** How much of the height left it would take to brake to a safe speed. Near 1 means fire now; above 1 is too late. */
 export function brakeUse(l: Lander) {
@@ -177,6 +177,7 @@ export type Advice = 'burn' | 'upright' | 'left' | 'right' | 'gentle' | 'bursts'
 export function advise(l: Lander): Advice {
   if (l.altitude < 60 && Math.abs(l.angle) > SAFE.angle * 0.7) return 'upright';
   if (brakeUse(l) > 0.55 || l.vy > 60) return 'burn';
+  if (Math.abs(l.vx) > 40) return l.vx > 0 ? 'left' : 'right'; // stop a fast slide before anything else
   const pad = l.terrain.pads.reduce((a, b) => (Math.abs((b.x0 + b.x1) / 2 - l.x) < Math.abs((a.x0 + a.x1) / 2 - l.x) ? b : a));
   const cx = (pad.x0 + pad.x1) / 2, half = (pad.x1 - pad.x0) / 2 - LEG;
   // where it will be in a couple of seconds, not where it is

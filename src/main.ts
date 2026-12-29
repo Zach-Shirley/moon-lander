@@ -115,7 +115,7 @@ function drawAid() {
   let gone = 0, px = l.x, py = l.y;
   for (const p of path.pts) { gone += Math.hypot(p.x - px, p.y - py); px = p.x; py = p.y; if (gone < 16 / zoom || Math.hypot(p.x - l.x, p.y - l.y) < 24) continue; gone = 0; g.globalAlpha = 0.75; g.beginPath(); g.arc(p.x, p.y, 2.2 / Math.sqrt(zoom), 0, 7); g.fill(); }
   g.globalAlpha = 1;
-  if (path.pts.length) { const e = path.pts[path.pts.length - 1]; g.strokeStyle = col; g.lineWidth = 2.5 / zoom; g.beginPath(); g.ellipse(e.x, groundY(l.terrain, e.x), 15, 5, 0, 0, 7); g.stroke(); }
+  if (path.down) { const e = path.pts[path.pts.length - 1]; g.strokeStyle = col; g.lineWidth = 2.5 / zoom; g.beginPath(); g.ellipse(e.x, groundY(l.terrain, e.x), 15, 5, 0, 0, 7); g.stroke(); }
   // speed: green is safe to touch down
   const low = l.altitude < 130, side = Math.abs(l.vx) > SAFE.vx, tilt = Math.abs(l.angle) > SAFE.angle;
   const word = hot ? 'Fire!' : low && tilt ? 'Tilted' : low && side ? 'Sliding' : '';

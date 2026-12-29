@@ -55,6 +55,12 @@ describe('Moon Lander', () => {
     fly(l, x => ({ ...none, thrust: x.vy > 12 }));
     expect(l.done?.kind).toBe('landed');
   });
+  it('a fast slide is told to lean against it, never along it', () => {
+    for (const vx of [76, -76]) for (let x = 100; x <= 900; x += 50) {
+      const l = new Lander(MISSIONS[0]); l.x = x; l.vx = vx; l.vy = 5;
+      expect(advise(l)).toBe(vx > 0 ? 'left' : 'right');
+    }
+  });
   it('a beginner who only follows the advice, a third of a second late, lands the first mission', () => {
     let landed = 0;
     for (let k = 0; k < 40; k++) {
