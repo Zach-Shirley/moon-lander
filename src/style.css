@@ -111,3 +111,11 @@ html, body { margin: 0; height: 100%; background: #0b0f24; overflow: hidden; tou
 .coach[hidden] { display: none; }
 @media (pointer: coarse) { .coach { bottom: auto; top: 58px; padding: 8px 16px; font-size: 16px; } }
 @media (pointer: coarse) and (max-height: 520px) { .coach { top: auto; bottom: 14px; max-width: calc(100vw - 330px); font-size: 16px; } }
+/* Missions by world */
+.level-grid h3 { grid-column: 1 / -1; margin: 10px 0 0; font-size: 18px; color: var(--w); text-align: left; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
+.level-grid h3:first-child { margin-top: 0; }
+.level-grid h3 small { font-size: 13px; font-weight: 600; color: var(--muted); }
+.level-grid .level { border-bottom: 3px solid var(--w); }
+.level-grid .level b { color: var(--w); }
+@media (max-width: 559px) { .level-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } #missions .panel { padding: 18px 14px; } }
+@media (min-width: 560px) { .level-grid { grid-template-columns: repeat(4, 1fr); } }

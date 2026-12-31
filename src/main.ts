@@ -1,7 +1,8 @@
 import './style.css';
-import { LEG, Lander, MISSIONS, SAFE, WORLD_H, WORLD_W, advise, autopilot, brakeUse, driftPath, groundY, type Input } from './engine';
+import { LEG, Lander, MISSIONS, SAFE, WORLDS, WORLD_H, WORLD_W, advise, autopilot, brakeUse, driftPath, groundY, isOpen, worldOf, type Input } from './engine';
 import { getPrefs, setMusic, setPlaying, setSfx, setThrust, sfx, unlock } from './audio';
 import { saved } from './storage';
+import { LOOKS, backdrop, blow, extras, ground, weather } from './scenery';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const cv = $<HTMLCanvasElement>('scene');
@@ -13,7 +14,8 @@ const store = {
   get scores(): number[] { try { const v = JSON.parse(saved.getItem(`${KEY}.scores`) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } },
   set scores(v: number[]) { saved.setItem(`${KEY}.scores`, JSON.stringify(v)); },
 };
-const unlocked = () => { const s = store.stars; let i = 0; while (s[i]) i++; return Math.min(MISSIONS.length - 1, i); };
+/** The first open mission not landed yet. */
+const unlocked = () => { const s = store.stars, i = MISSIONS.findIndex((_, k) => !s[k] && isOpen(k, s)); return i < 0 ? MISSIONS.length - 1 : i; };
 
 type State = 'menu' | 'play' | 'paused' | 'end';
 let state = 'menu' as State;
@@ -41,12 +43,8 @@ addEventListener('resize', resize); resize();
 // ---------- drawing ----------
 function draw() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#05071a'); sky.addColorStop(1, '#1a2048');
-  g.fillStyle = sky; g.fillRect(0, 0, W, H);
-  for (const s of stars) { g.fillStyle = `rgba(255,255,255,${0.3 + 0.3 * Math.sin(clock * 0.7 + s.x * 40)})`; g.fillRect(s.x * W, s.y * H * 0.8, s.s, s.s); }
-  // big planet in the sky
-  g.fillStyle = '#2a3566'; g.beginPath(); g.arc(W * 0.82, H * 0.18, Math.min(W, H) * 0.09, 0, 7); g.fill();
-  g.fillStyle = 'rgba(120,160,255,0.25)'; g.beginPath(); g.arc(W * 0.82 - Math.min(W, H) * 0.03, H * 0.18 - Math.min(W, H) * 0.02, Math.min(W, H) * 0.06, 0, 7); g.fill();
+  const w = demo ? worldOf(MISSIONS.indexOf(lander.mission)) : worldOf(mi);
+  backdrop(g, w, W, H, clock, (camX - WORLD_W / 2) * K, stars);
   // camera: zoom in near the ground
   const alt = lander.altitude;
   const wantZoom = state === 'menu' ? 1 : alt < 110 ? 1.9 : alt < 220 ? 1.35 : 1;
@@ -58,36 +56,23 @@ function draw() {
   camX += (tx - camX) * 0.08; camY += (ty - camY) * 0.08;
   g.translate(W / 2, H / 2); g.scale(S, S); g.translate(-camX, -camY);
   const t = lander.terrain;
-  // ground
-  const first = t.pts[0], lastP = t.pts[t.pts.length - 1];
-  g.beginPath(); g.moveTo(-3000, WORLD_H + 400); g.lineTo(-3000, first.y);
-  for (const p of t.pts) g.lineTo(p.x, p.y);
-  g.lineTo(WORLD_W + 3000, lastP.y); g.lineTo(WORLD_W + 3000, WORLD_H + 400); g.closePath();
-  const gr = g.createLinearGradient(0, 420, 0, WORLD_H); gr.addColorStop(0, '#9aa0b8'); gr.addColorStop(1, '#4a5070');
-  g.fillStyle = gr; g.fill();
-  g.strokeStyle = '#c8ccdc'; g.lineWidth = 2 / zoom; g.beginPath(); g.moveTo(-3000, first.y); t.pts.forEach(p => g.lineTo(p.x, p.y)); g.lineTo(WORLD_W + 3000, lastP.y); g.stroke();
+  ground(g, w, lander, clock, (w ? 3 : 2) / zoom);
   // the edges of the flying area
   g.strokeStyle = 'rgba(127,216,255,0.18)'; g.setLineDash([8, 10]); g.lineWidth = 2;
   for (const x of [0, WORLD_W]) { g.beginPath(); g.moveTo(x, -400); g.lineTo(x, groundY(t, x) - 6); g.stroke(); }
   g.setLineDash([]);
-  // craters
-  for (let i = 0; i < 18; i++) { const cx = (i * 211) % WORLD_W, cy = 640 + ((i * 37) % 60); g.fillStyle = 'rgba(40,44,70,0.35)'; g.beginPath(); g.ellipse(cx, cy, 14 + (i % 4) * 6, 4 + (i % 3) * 2, 0, 0, 7); g.fill(); }
+  extras(g, lander, clock);
   // pads with lights and multipliers
   for (const p of t.pads) {
+    if (p.raft) { // a barge, with arrows for the way it is drifting
+      g.fillStyle = '#5b6472'; g.beginPath(); g.moveTo(p.x0, p.y); g.lineTo(p.x1, p.y); g.lineTo(p.x1 - 9, p.y + 13); g.lineTo(p.x0 + 9, p.y + 13); g.fill();
+      const cx = (p.x0 + p.x1) / 2, v = p.v ?? 0, d = Math.sign(v); if (Math.abs(v) > 1.5) { g.strokeStyle = '#ffd166'; g.lineWidth = 3; g.lineCap = 'round'; g.lineJoin = 'round'; for (const k of [0, 9]) { const x = (d > 0 ? p.x1 + 12 : p.x0 - 12) + d * k; g.beginPath(); g.moveTo(x - d * 4, p.y - 5); g.lineTo(x, p.y); g.lineTo(x - d * 4, p.y + 5); g.stroke(); } }
+    }
     g.fillStyle = '#d8e8ff'; g.fillRect(p.x0, p.y - 2, p.x1 - p.x0, 5);
     const on = Math.sin(clock * 4) > 0;
     for (const x of [p.x0 + 3, p.x1 - 3]) { g.fillStyle = on ? '#7fd8ff' : '#2a5a80'; g.beginPath(); g.arc(x, p.y - 5, 3, 0, 7); g.fill(); }
     g.fillStyle = p.mult >= 4 ? '#ffd166' : '#ffffff'; g.font = '900 16px system-ui, sans-serif'; g.textAlign = 'center';
-    g.fillText(`×${p.mult}`, (p.x0 + p.x1) / 2, p.y + 22);
-  }
-  // wind flag
-  if (lander.mission.wind || lander.mission.gust) {
-    const fx = 40, fy = 120, w = lander.windNow;
-    g.strokeStyle = '#ccd'; g.lineWidth = 2; g.beginPath(); g.moveTo(fx, fy); g.lineTo(fx, fy - 40); g.stroke();
-    g.fillStyle = '#ff7a7a'; g.beginPath(); g.moveTo(fx, fy - 40);
-    for (let i = 0; i <= 6; i++) g.lineTo(fx + Math.sign(w) * i * (Math.abs(w) * 2.2) / 6, fy - 40 + Math.sin(clock * 6 + i) * 2);
-    g.lineTo(fx, fy - 26); g.fill();
-    g.fillStyle = '#fff'; g.font = '700 12px system-ui, sans-serif'; g.textAlign = 'left'; g.fillText(`wind ${w > 0 ? '→' : '←'}`, fx + 4, fy + 14);
+    g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = 'rgba(14,16,34,0.75)'; g.strokeText(`×${p.mult}`, (p.x0 + p.x1) / 2, p.y + (p.raft ? 32 : 22)); g.fillText(`×${p.mult}`, (p.x0 + p.x1) / 2, p.y + (p.raft ? 32 : 22));
   }
   // particles
   for (const p of parts) { g.globalAlpha = Math.max(0, 1 - p.t / p.life); g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y, p.s, 0, 7); g.fill(); }
@@ -96,6 +81,8 @@ function draw() {
   // lander
   if (!(lander.done?.kind === 'crashed')) drawLander();
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  weather(g, w, W, H, clock, lander.windNow);
+  if (state !== 'menu' && (lander.mission.wind || lander.mission.gust)) windsock();
   // arrows at the screen edge pointing to pads that are out of view
   if (state !== 'menu') for (const p of t.pads) {
     const a0 = W / 2 + (p.x0 - camX) * S, a1 = W / 2 + (p.x1 - camX) * S;
@@ -108,6 +95,14 @@ function draw() {
   // off-screen marker when the lander is above the view
   if (lander.y < camY - H / S / 2) { const x = W / 2 + (lander.x - camX) * S; g.fillStyle = '#7fd8ff'; g.beginPath(); g.moveTo(x, 66); g.lineTo(x - 8, 80); g.lineTo(x + 8, 80); g.fill(); }
 }
+/** The wind right now, kept on screen at the left edge. */
+function windsock() {
+  const x = 40, top = coarse && H > W ? 122 : 66, y = top + 38, v = lander.windNow, d = Math.sign(v) || 1, len = 8 + Math.abs(v) * 2.4;
+  g.fillStyle = 'rgba(14,20,44,0.6)'; g.beginPath(); g.roundRect(10, top, 60, 62, 14); g.fill();
+  g.strokeStyle = '#7fd8ff'; g.lineWidth = 4; g.lineCap = 'round'; g.lineJoin = 'round'; const a = x - d * len / 2, b = x + d * len / 2;
+  g.beginPath(); g.moveTo(a, y - 16); g.lineTo(b, y - 16); g.moveTo(b - d * 7, y - 23); g.lineTo(b, y - 16); g.lineTo(b - d * 7, y - 9); g.stroke();
+  g.fillStyle = '#fff'; g.font = '700 12px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('wind', x, y + 12);
+}
 /** A dotted line to where you would come down, and your speed next to the lander, so you never look away from it. */
 function drawAid() {
   const l = lander, path = driftPath(l), risk = brakeUse(l), hot = risk > 0.55, col = hot ? '#ff8a7a' : path.pad ? '#7dffb0' : '#ffd166';
@@ -117,7 +112,7 @@ function drawAid() {
   g.globalAlpha = 1;
   if (path.down) { const e = path.pts[path.pts.length - 1]; g.strokeStyle = col; g.lineWidth = 2.5 / zoom; g.beginPath(); g.ellipse(e.x, groundY(l.terrain, e.x), 15, 5, 0, 0, 7); g.stroke(); }
   // speed: green is safe to touch down
-  const low = l.altitude < 130, side = Math.abs(l.vx) > SAFE.vx, tilt = Math.abs(l.angle) > SAFE.angle;
+  const low = l.altitude < 130, side = Math.abs(l.slide) > SAFE.vx, tilt = Math.abs(l.angle) > SAFE.angle;
   const word = hot ? 'Fire!' : low && tilt ? 'Tilted' : low && side ? 'Sliding' : '';
   const k = 1 / (K * zoom), bad = l.vy > SAFE.vy, right = l.x < camX + W / (K * zoom) / 2 - 110 * k, x = l.x + (right ? 30 : -30);
   g.textAlign = right ? 'left' : 'right'; g.font = `900 ${19 * k}px system-ui, sans-serif`; g.fillStyle = bad ? '#ff8a7a' : '#7dffb0';
@@ -153,13 +148,14 @@ function input(): Input {
   };
 }
 function frame(now: number) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt; blow(lander.windNow, dt);
   if (state === 'play' || state === 'menu' || (state === 'end' && endT < 3)) {
     acc += dt;
     while (acc >= STEP) {
       acc -= STEP;
       const was = lander.done;
       lander.step(STEP, input());
+      if (lander.picked && !demo) { sfx('star', 1); banner('Fuel!'); lowWarned = false; }
       if (!was && lander.done) landedOrCrashed();
     }
     if (lander.thrusting) {
@@ -191,14 +187,18 @@ function landedOrCrashed() {
   setThrust(false);
   if (d.kind === 'crashed') sfx('crash'); else sfx('land');
   state = 'end'; endT = 0;
+  opened = '';
   if (d.kind === 'landed') {   // save right away, so a quick R can't lose the result
     const st = store.stars, sc = store.scores;
     prevBest = { stars: st[mi] || 0, score: sc[mi] || 0 };
     if (d.stars > prevBest.stars) { st[mi] = d.stars; store.stars = st; }
+    const next = (worldOf(mi) + 1) * 4;
+    if (next < MISSIONS.length && !prevBest.stars && isOpen(next, store.stars)) { const before = store.stars; before[mi] = 0; if (!isOpen(next, before)) opened = WORLDS[worldOf(next)].name; }
     if (d.score > prevBest.score) { sc[mi] = d.score; store.scores = sc; }
   }
   endTimer = window.setTimeout(showEnd, d.kind === 'landed' ? 900 : 1400);
 }
+let opened = '';
 let prevBest = { stars: 0, score: 0 };
 function showEnd() {
   endTimer = 0;
@@ -214,7 +214,7 @@ function showEnd() {
     const tips = [];
     if (d.soft <= 0.45) tips.push('touch down more gently');
     if (lander.fuel / lander.maxFuel <= 0.3) tips.push('save more fuel');
-    $('end-text').textContent = `Pad ×${d.pad.mult}, ${Math.round(lander.fuel)} fuel left.` + (tips.length ? ` For more stars: ${tips.join(' and ')}.` : ' A perfect landing!') + (prevScore && d.score > prevScore ? ' New best!' : '');
+    $('end-text').textContent = `Pad ×${d.pad.mult}, ${Math.round(lander.fuel)} fuel left.` + (tips.length ? ` For more stars: ${tips.join(' and ')}.` : ' A perfect landing!') + (prevScore && d.score > prevScore ? ' New best!' : '') + (opened ? ` ${opened} is open!` : '');
     $('end-primary').textContent = mi < MISSIONS.length - 1 ? 'Next mission' : 'Missions';
     $('end-missions').hidden = mi === MISSIONS.length - 1;
     for (let i = 0; i < d.stars; i++) setTimeout(() => sfx('star', i), 300 + i * 200);
@@ -235,7 +235,7 @@ function hud() {
   const f = lander.fuel / lander.maxFuel, fuel = $('h-fuel');
   (fuel.firstElementChild as HTMLElement).style.width = `${f * 100}%`;
   fuel.classList.toggle('low', f < 0.2);
-  const vy = Math.round(lander.vy), vx = Math.round(Math.abs(lander.vx));
+  const vy = Math.round(lander.vy), vx = Math.round(Math.abs(lander.slide));
   $('h-vy').textContent = `${vy > 0 ? '↓' : '↑'}${Math.abs(vy)}`;
   $('h-vx').textContent = `↔${vx}`;
   $('p-vy').classList.toggle('ok', lander.vy <= SAFE.vy); $('p-vy').classList.toggle('bad', lander.vy > SAFE.vy);
@@ -244,8 +244,9 @@ function hud() {
 // ---------- the first mission teaches itself ----------
 let said = '', saidT = 0;
 function coach() {
-  const el = $('coach'), on = state === 'play' && mi === 0 && !store.stars[0];
+  const el = $('coach'), fresh = mi > 0 && mi % 4 === 0 && !store.stars[mi], on = state === 'play' && ((mi === 0 && !store.stars[0]) || (fresh && lander.time < 8));
   el.hidden = !on;
+  if (on && fresh) { const text = WORLDS[worldOf(mi)].new; if (said !== text) { said = text; el.textContent = text; } return; } // what is new on this world
   if (!on) { said = ''; return; }
   const a = advise(lander), hand = coarse, fire = hand ? 'ENGINE' : '↑';
   const text = lander.fuel >= lander.maxFuel - 0.5 ? `Hold ${fire} to slow your fall`
@@ -267,7 +268,7 @@ function start(i: number) {
   state = 'play'; hideAll(); $('hud').hidden = false;
   $('touch-l').hidden = $('touch-r').hidden = !coarse;
   setPlaying(true); sfx('start'); hud();
-  banner(`${i + 1}. ${MISSIONS[i].name}`);
+  banner(i % 4 || store.stars[i] ? `${i + 1}. ${MISSIONS[i].name}` : WORLDS[worldOf(i)].name);
   saved.setItem(`${KEY}.last`, String(i));
 }
 function pause() { if (state !== 'play') return; state = 'paused'; setPlaying(false); setThrust(false); show('paused'); (document.activeElement as HTMLElement | null)?.blur(); }
@@ -286,10 +287,11 @@ function openMenu() {
   syncToggles(); show('menu');
 }
 function openMissions() {
-  const st = store.stars, sc = store.scores, open = unlocked();
+  const st = store.stars, sc = store.scores;
   $('mission-grid').innerHTML = MISSIONS.map((m, i) => {
-    const ok = i <= open, s = st[i] || 0;
-    return `<button class="level" type="button" data-i="${i}" ${ok ? '' : 'disabled'}><b>${i + 1}</b><span>${m.name}</span>${ok ? `<span class="st">${'★'.repeat(s)}<i>${'★'.repeat(3 - s)}</i></span><em>${sc[i] ? `best ${sc[i]}` : m.gust ? 'gusts!' : m.wind ? 'wind!' : `gravity ${m.gravity}`}</em>` : '<span class="lock">🔒</span>'}</button>`;
+    const ok = isOpen(i, st), s = st[i] || 0, k = worldOf(i), wd = WORLDS[k];
+    const head = i % 4 ? '' : `<h3 style="--w:${LOOKS[k].chip}">${wd.name}<small>${ok ? wd.what : `Land any 2 missions on ${WORLDS[k - 1].name}`}</small></h3>`;
+    return `${head}<button style="--w:${LOOKS[k].chip}" class="level" type="button" data-i="${i}" ${ok ? '' : 'disabled'}><b>${i + 1}</b><span>${m.name}</span>${ok ? `<span class="st">${'★'.repeat(s)}<i>${'★'.repeat(3 - s)}</i></span><em>${sc[i] ? `best ${sc[i]}` : m.gust ? 'gusts!' : m.wind ? 'wind!' : `gravity ${m.gravity}`}</em>` : '<span class="lock">🔒</span>'}</button>`;
   }).join('');
   $('mission-grid').querySelectorAll<HTMLButtonElement>('.level').forEach(b => b.addEventListener('click', () => { unlock(); sfx('click'); start(Number(b.dataset.i)); }));
   show('missions');

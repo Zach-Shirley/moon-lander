@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { Lander, MISSIONS, SAFE, advise, autopilot, brakeUse, driftPath, groundY, makeTerrain, type Advice } from '../src/engine';
+import { CAN_FUEL, GEYSER, Lander, MISSIONS, SAFE, WORLDS, geyserState, isOpen, raftAt, worldOf, advise, autopilot, brakeUse, driftPath, groundY, makeTerrain, type Advice } from '../src/engine';
 
 const DT = 1 / 120;
 const none = { left: false, right: false, thrust: false };
@@ -74,6 +74,34 @@ describe('Moon Lander', () => {
     }
     console.log(`following the advice: ${landed}/40`);
     expect(landed).toBeGreaterThanOrEqual(36);
+  });
+  it('there are five worlds of four, and the first and fourth keep the plain rules', () => {
+    expect(WORLDS.length * 4).toBe(MISSIONS.length); expect(worldOf(19)).toBe(4);
+    MISSIONS.forEach((m, i) => { const t = makeTerrain(m), w = worldOf(i); expect(t.geysers.length > 0, m.name).toBe(w === 1); expect(t.cans.length > 0, m.name).toBe(w === 2); expect(t.pads.some(p => p.raft), m.name).toBe(w === 4); expect(t.pads.filter(p => !p.raft).length).toBeGreaterThan(0); });
+  });
+  it('any two landings open the next world, and an old save keeps everything it had open', () => {
+    expect(isOpen(4, [3, 0, 1])).toBe(true); expect(isOpen(4, [3])).toBe(false); expect(isOpen(5, [3, 1, 1])).toBe(false); expect(isOpen(8, [1, 1, 1, 1])).toBe(false);
+    for (let n = 0; n <= 20; n++) { const st = Array(n).fill(1); for (let i = 0; i <= Math.min(19, n); i++) expect(isOpen(i, st)).toBe(true); }
+  });
+  it('geysers stand clear of pads and lift a lander only while they blow', () => {
+    for (const m of MISSIONS.slice(4, 8)) for (const q of makeTerrain(m).geysers) {
+      for (const p of makeTerrain(m).pads) expect(q.x < p.x0 - GEYSER.half || q.x > p.x1 + GEYSER.half).toBe(true);
+      const speed = (blowing: boolean) => { const l = new Lander(m); l.time = 0; while ((geyserState(q, l.time) === 'on') !== blowing || (geyserState(q, l.time + 0.5) === 'on') !== blowing) l.time += 0.05; l.x = q.x; l.y = q.y - 150; l.vx = 0; for (let i = 0; i < 60; i++) l.step(DT, none); return l.vy; };
+      expect(speed(true)).toBeLessThan(0); expect(speed(false)).toBeGreaterThan(5);
+    }
+  });
+  it('a fuel can refills once, never past a full tank', () => {
+    const l = new Lander(MISSIONS[8]), c = l.terrain.cans[0]; l.fuel = 20; l.x = c.x; l.y = c.y; l.step(DT, none);
+    expect(l.picked).toBe(1); expect(l.fuel).toBeCloseTo(20 + CAN_FUEL); l.step(DT, none); expect(l.picked).toBe(0);
+    const k = new Lander(MISSIONS[8]); k.x = c.x; k.y = c.y; k.step(DT, none); expect(k.fuel).toBe(k.maxFuel);
+  });
+  it('a floating pad drifts below the safe landing speed, stays clear of its neighbours, and can be landed on', () => {
+    for (const m of MISSIONS.slice(16)) {
+      const l = new Lander(m), p = l.terrain.pads.find(q => q.raft)!; let ok = 0;
+      for (let t = 0; t < 20; t += 0.5) { const r = raftAt(p, t); expect(Math.abs(r.v)).toBeLessThan(SAFE.vx - 3); const half = (p.x1 - p.x0) / 2; for (const q of l.terrain.pads) if (q !== p) expect(r.cx + half < q.x0 - 20 || r.cx - half > q.x1 + 20).toBe(true); }
+      for (let k = 0; k < 10; k++) { const s = new Lander(m), q = s.terrain.pads.find(z => z.raft)!; s.time = k * 2; s.terrain.pads = [q]; if (fly(s, x => autopilot(x)).done?.kind === 'landed') ok++; }
+      console.log(`${m.name}: floating pad landed ${ok}/10`); expect(ok, m.name).toBeGreaterThanOrEqual(5);
+    }
   });
   it('the autopilot lands on every mission', () => {
     for (const m of MISSIONS) {

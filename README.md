@@ -16,7 +16,13 @@ A lunar landing game. Turn your little lander, fire the engine against gravity a
 - A dotted line shows where you would come down with the engine off: green over a pad, red when it is time to brake. Your speed is written beside the lander. The first mission tells you what to do as you fly.
 - Pads are marked ×1 to ×5. Smaller pads are worth more. The engine uses fuel, so don't waste it.
 - Stars: ★ for landing, ★ for a soft touchdown, ★ for keeping 30% of your fuel.
-- Landing a mission opens the next one. Later missions have heavier gravity, higher peaks and wind; from mission 13, gusts make the wind rise and fall. Esc or P pauses; R retries.
+- Five worlds of four missions, each with something new:
+  - **Grey Moon:** learn to land.
+  - **Ice Moon:** geysers that throw you upwards, for a free lift or a nasty surprise.
+  - **Red Rocks:** fuel cans to fly through, a little off the easy way.
+  - **Storm Moon:** wind and gusts, shown by streaks in the air.
+  - **Fire Moon:** the wide pad floats on lava and drifts; the small one stays still.
+- Landing a mission opens the next one, and landing any two on a world opens the next world. Esc or P pauses; R retries.
 
 ## Run it locally
 
@@ -39,13 +45,16 @@ Vite and TypeScript with no runtime dependencies, drawn on a 2D canvas.
   - The lander turns, thrusts, burns fuel, and feels gravity and wind. It steps at a fixed 120 times a second.
   - Touchdown checks the two feet and the body against the ground: on a pad, upright and slow means a landing, otherwise a crash with the reason.
   - An autopilot picks the best pad, stays above the hills on the way, leans into the wind and settles down slowly. It flies the menu's demo and the tests.
-- `src/main.ts` draws the scene. The camera fits the whole world, zooms in near the ground, and follows the lander sideways on narrow screens. Arrows at the screen edge point to pads out of view. It also handles flame and dust particles, the explosion, the HUD and the menus.
+- `src/scenery.ts` draws each world: sky, hills, ground, weather, geysers and cans.
+- `src/main.ts` draws the lander and pads. The camera fits the whole world, zooms in near the ground, and follows the lander sideways on narrow screens. Arrows at the screen edge point to pads out of view. It also handles flame and dust particles, the explosion, the HUD and the menus.
 
 All music and sound effects are synthesised in code with Web Audio (`src/audio.ts`): a slow, spacey original pad tune in A minor, an engine roar made from filtered noise, a low-fuel beep, and landing and crash sounds. The live site is built and published to GitHub Pages by `.github/workflows/pages.yml` (tests, then a build with base path `/moon-lander/`). `build/pwa-plugin.ts` writes a service worker that precaches the build relative to its own scope.
 
 ## Verification
 
-- `npm test` (11 tests):
+- `npm test` (16 tests):
+  - geysers, fuel cans and floating pads follow their rules, and floating pads can be landed on;
+  - any two landings open the next world, and old saves keep what they had open;
   - every mission has flat pads above the ground and inside the world;
   - falling with no engine crashes;
   - the engine burns fuel, and an empty tank gives no thrust;
