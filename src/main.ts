@@ -36,8 +36,8 @@ function resize() {
   W = innerWidth; H = innerHeight;
   cv.width = W * dpr; cv.height = H * dpr; cv.style.width = `${W}px`; cv.style.height = `${H}px`;
   // fit the whole world when the screen is wide; on tall phones fit the height and follow the lander sideways
-  low = coarse && H > W ? 118 : 0; // upright phones: keep the ground above the buttons
-  K = W / H >= WORLD_W / WORLD_H ? H / WORLD_H : Math.max(W / WORLD_W, (H - low) / (WORLD_H * 1.05));
+  low = coarse && H > W ? 118 : 0; // upright phones: keep the ground above the buttons. Sideways ones get 44 pixels of sky, so the lander starts below the top row
+  K = W / H >= WORLD_W / WORLD_H ? (H - (H < 520 ? 44 : 0)) / WORLD_H : Math.max(W / WORLD_W, (H - low) / (WORLD_H * 1.05));
 }
 addEventListener('resize', resize); resize();
 
@@ -222,7 +222,7 @@ function showEnd() {
     if (lander.fuel / lander.maxFuel <= 0.3) tips.push('save more fuel');
     $('end-text').textContent = `Pad ×${d.pad.mult}, ${Math.round(lander.fuel)} fuel left.` + (tips.length ? ` For more stars: ${tips.join(' and ')}.` : ' A perfect landing!') + (prevScore && d.score > prevScore ? ' New best!' : '') + (opened ? ` ${opened} is open!` : '');
     $('end-primary').textContent = mi < MISSIONS.length - 1 ? 'Next mission' : 'Missions';
-    $('end-missions').hidden = mi === MISSIONS.length - 1;
+    $('end-missions').hidden = mi === MISSIONS.length - 1; $('end-retry').hidden = false;
     for (let i = 0; i < d.stars; i++) setTimeout(() => sfx('star', i), 300 + i * 200);
   } else {
     $('end-title').textContent = 'Crashed!';
@@ -232,6 +232,7 @@ function showEnd() {
     const empty = lander.fuel <= 0;
     $('end-text').textContent = empty ? `Out of fuel! ${d.reason}. Fire the engine in short bursts to make the fuel last.` : `${d.reason}. ${tip[d.reason] || ''}`;
     $('end-primary').textContent = 'Try again'; $('end-missions').hidden = false;
+    $('end-retry').hidden = true;   // the big button already does it
   }
   $('hud').hidden = true;
   show('end');
