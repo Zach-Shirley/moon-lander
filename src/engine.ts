@@ -15,7 +15,7 @@ export interface Geyser { x: number; y: number; phase: number }
 export interface Can { x: number; y: number; got: boolean }
 export const GEYSER = { every: 6, on: 2.6, warn: 1, half: 28, high: 520 };
 export const CAN_FUEL = 45;
-export const RAFT_TIME = 20;
+export const RAFT_TIME = 36, RAFT_EXTRA = 22;
 /** Four missions each. `new` is said once, on the world's first mission. */
 export const WORLDS = [
   { name: 'Grey Moon', what: 'Learn to land', new: '' },
@@ -88,6 +88,7 @@ export function makeTerrain(m: Mission) {
   });
   if (m.raft !== undefined) { // this pad floats: as far each way as its neighbours and the world's edge allow
     const p = pads[m.raft], others = pads.filter(q => q !== p);
+    p.x0 -= RAFT_EXTRA; p.x1 += RAFT_EXTRA; // longer than a still pad of the same worth, to make up for the drift
     const range = Math.min(28, p.x0 - 60, WORLD_W - 60 - p.x1, ...others.map(q => (q.x0 > p.x1 ? q.x0 - p.x1 : p.x0 - q.x1) - 50));
     p.raft = { cx: (p.x0 + p.x1) / 2, range: Math.max(16, range) };
   }

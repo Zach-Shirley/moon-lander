@@ -119,3 +119,5 @@ html, body { margin: 0; height: 100%; background: #0b0f24; overflow: hidden; tou
 .level-grid .level b { color: var(--w); }
 @media (max-width: 559px) { .level-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } #missions .panel { padding: 18px 14px; } }
 @media (min-width: 560px) { .level-grid { grid-template-columns: repeat(4, 1fr); } }
+/* What is new on a world: in the top right corner, clear of the pads and of where the lander starts */
+@media (min-width: 560px) { .coach.world { left: auto; right: 14px; top: 66px; bottom: auto; transform: none; max-width: 270px; font-size: 17px; padding: 10px 16px; } }

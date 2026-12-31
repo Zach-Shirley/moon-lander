@@ -24,7 +24,7 @@ let lander = new Lander(MISSIONS[2]);
 let demo = true;
 let auto = false; // tests only: the autopilot flies the player's lander
 let endTimer = 0, lowWarned = false, fuelOutWarned = false;
-let W = 0, H = 0, dpr = 1, K = 1, zoom = 1, camX = WORLD_W / 2, camY = WORLD_H / 2, clock = 0, last = performance.now(), acc = 0, endT = 0, lowBeep = 0;
+let W = 0, H = 0, low = 0, dpr = 1, K = 1, zoom = 1, camX = WORLD_W / 2, camY = WORLD_H / 2, clock = 0, last = performance.now(), acc = 0, endT = 0, lowBeep = 0;
 const keys = new Set<string>();
 const touch = { left: false, right: false, thrust: false };
 const coarse = matchMedia('(pointer: coarse)').matches;
@@ -36,7 +36,8 @@ function resize() {
   W = innerWidth; H = innerHeight;
   cv.width = W * dpr; cv.height = H * dpr; cv.style.width = `${W}px`; cv.style.height = `${H}px`;
   // fit the whole world when the screen is wide; on tall phones fit the height and follow the lander sideways
-  K = W / H >= WORLD_W / WORLD_H ? H / WORLD_H : Math.max(W / WORLD_W, H / (WORLD_H * 1.05));
+  low = coarse && H > W ? 118 : 0; // upright phones: keep the ground above the buttons
+  K = W / H >= WORLD_W / WORLD_H ? H / WORLD_H : Math.max(W / WORLD_W, (H - low) / (WORLD_H * 1.05));
 }
 addEventListener('resize', resize); resize();
 
@@ -52,7 +53,8 @@ function draw() {
   const S = K * zoom;
   const viewW = W / S, viewH = H / S;
   const tx = viewW >= WORLD_W ? WORLD_W / 2 : Math.max(viewW / 2, Math.min(WORLD_W - viewW / 2, lander.x));
-  const ty = viewH >= WORLD_H ? WORLD_H - viewH / 2 : Math.max(viewH / 2 - 120, Math.min(WORLD_H - viewH / 2, lander.y + viewH * 0.1));
+  const floor = WORLD_H + (state === 'menu' ? 0 : low / S);
+  const ty = viewH >= floor ? floor - viewH / 2 : Math.max(viewH / 2 - 120, Math.min(floor - viewH / 2, lander.y + viewH * 0.1));
   camX += (tx - camX) * 0.08; camY += (ty - camY) * 0.08;
   g.translate(W / 2, H / 2); g.scale(S, S); g.translate(-camX, -camY);
   const t = lander.terrain;
@@ -84,11 +86,15 @@ function draw() {
   weather(g, w, W, H, clock, lander.windNow);
   if (state !== 'menu' && (lander.mission.wind || lander.mission.gust)) windsock();
   // arrows at the screen edge pointing to pads that are out of view
+  const used: { left: boolean; y: number }[] = [];
   if (state !== 'menu') for (const p of t.pads) {
     const a0 = W / 2 + (p.x0 - camX) * S, a1 = W / 2 + (p.x1 - camX) * S;
     if (a1 > 0 && a0 < W) continue;   // some of the pad is on screen
-    const sx = (a0 + a1) / 2, sy = Math.max(90, Math.min(H - 140, H / 2 + (p.y - camY) * S));
-    const left = sx <= 0, ex = left ? 14 : W - 14;
+    const sx = (a0 + a1) / 2, left = sx <= 0;
+    let sy = Math.max(90, Math.min(H - 140, H / 2 + (p.y - camY) * S));
+    while (used.some(u => u.left === left && Math.abs(u.y - sy) < 22)) sy -= 22; // never on top of each other
+    used.push({ left, y: sy });
+    const ex = left ? 14 : W - 14;
     g.fillStyle = 'rgba(127,216,255,0.85)'; g.beginPath(); g.moveTo(ex, sy); g.lineTo(ex + (left ? 14 : -14), sy - 9); g.lineTo(ex + (left ? 14 : -14), sy + 9); g.fill();
     g.fillStyle = p.mult >= 4 ? '#ffd166' : '#fff'; g.font = '900 13px system-ui, sans-serif'; g.textAlign = left ? 'left' : 'right'; g.fillText(`×${p.mult}`, ex + (left ? 18 : -18), sy + 5);
   }
@@ -245,7 +251,7 @@ function hud() {
 let said = '', saidT = 0;
 function coach() {
   const el = $('coach'), fresh = mi > 0 && mi % 4 === 0 && !store.stars[mi], on = state === 'play' && ((mi === 0 && !store.stars[0]) || (fresh && lander.time < 8));
-  el.hidden = !on;
+  el.hidden = !on; el.classList.toggle('world', fresh);
   if (on && fresh) { const text = WORLDS[worldOf(mi)].new; if (said !== text) { said = text; el.textContent = text; } return; } // what is new on this world
   if (!on) { said = ''; return; }
   const a = advise(lander), hand = coarse, fire = hand ? 'ENGINE' : '↑';
